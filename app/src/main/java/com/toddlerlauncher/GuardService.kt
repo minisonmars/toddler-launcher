@@ -142,7 +142,10 @@ class GuardService : AccessibilityService() {
         if (!pm.isInteractive) return
         if (fg != packageName && !settings.isAllowed(fg)) {
             // Not an allowed app but still on screen (it slipped past): send the child home
-            if (fg != "com.android.systemui" && !isKeyboard(fg) && !isPermissionDialog(fg)) goHome()
+            if (fg != "com.android.systemui" && !isKeyboard(fg) && !isPermissionDialog(fg)) {
+                lastClosed = "$fg (still on screen) at " + hm(System.currentTimeMillis())
+                goHome()
+            }
             return
         }
         usage.add(fg, elapsed)
@@ -202,6 +205,13 @@ class GuardService : AccessibilityService() {
         // to the app that's really there. Only our real screens (activities) count.
         if (pkg == packageName && !cls.endsWith("Activity")) return
         if (cls.startsWith("android.widget.Toast")) return
+        // Pop-ups and floating windows that another app puts over the one on screen (the phone's
+        // video toolbox or floating buttons, Google sign-in or cast pop-ups, picture-in-picture...)
+        // are not a new app being opened. Closing for them shut YouTube Kids as soon as a video played.
+        if (pkg != packageName && pkg != "com.android.systemui" && !isAppScreen(pkg, cls)) {
+            lastIgnored = "$pkg/$cls"
+            return
+        }
         if (pkg != "com.android.systemui" && !isKeyboard(pkg) && !isPermissionDialog(pkg)) foreground = pkg
         lastEventAt = System.currentTimeMillis()
         showRemoteBadge(settings.remoteConnected() && foreground != packageName)
@@ -228,7 +238,70 @@ class GuardService : AccessibilityService() {
         val now = SystemClock.elapsedRealtime()
         if (now - lastActionAt < 300) return
         lastActionAt = now
+        noteClosed(pkg, cls)
         goHome()
+    }
+
+    private fun noteClosed(pkg: String, cls: String) {
+        lastClosed = "$pkg/$cls at " + hm(System.currentTimeMillis())
+    }
+
+    private val screenCache = HashMap<String, Boolean>()
+
+    /**
+     * True when the window is a real screen (an activity) of an app, or of a home screen or the
+     * phone's Settings, which must always be blocked. False for floating windows, pop-ups and
+     * overlays drawn by other apps on top of an allowed app.
+     */
+    private fun isAppScreen(pkg: String, cls: String): Boolean {
+        val key = "$pkg/$cls"
+        screenCache[key]?.let { return it }
+        val pm = packageManager
+        val result = when {
+            pkg == "android" -> true // Android's own "choose an app" and similar screens
+            pkg.endsWith(".settings") || isHomeApp(pkg) -> true
+            cls.isEmpty() -> true
+            else -> try {
+                pm.getActivityInfo(android.content.ComponentName(pkg, cls), 0)
+                true
+            } catch (e: Exception) {
+                val visible = try {
+                    pm.getPackageInfo(pkg, 0); true
+                } catch (e2: Exception) {
+                    false
+                }
+                if (visible) {
+                    // We can see the app and this window isn't one of its screens: an overlay
+                    false
+                } else {
+                    // Hidden from us, so judge by the window's kind: plain views and dialogs are pop-ups
+                    !(cls.startsWith("android.widget.") || cls.startsWith("android.view.") ||
+                        cls.startsWith("android.app.Dialog") || cls.startsWith("android.app.AlertDialog") ||
+                        cls.endsWith("Layout") || cls.endsWith("View") || cls.endsWith("Window"))
+                }
+            }
+        }
+        if (screenCache.size > 300) screenCache.clear()
+        screenCache[key] = result
+        return result
+    }
+
+    private var homeApps = setOf<String>()
+    private var homeAppsCheckedAt = 0L
+
+    private fun isHomeApp(pkg: String): Boolean {
+        val now = SystemClock.elapsedRealtime()
+        if (now - homeAppsCheckedAt > 60_000) {
+            homeAppsCheckedAt = now
+            homeApps = try {
+                packageManager.queryIntentActivities(
+                    Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0
+                ).map { it.activityInfo.packageName }.toSet()
+            } catch (e: Exception) {
+                emptySet()
+            }
+        }
+        return homeApps.contains(pkg)
     }
 
     /** Pauses whatever is playing (a video carrying on behind the home screen). */
@@ -344,6 +417,9 @@ class GuardService : AccessibilityService() {
         @Volatile var lastTickWall = 0L
         @Volatile var lastEventAt = 0L
         @Volatile var current: GuardService? = null
+        // Last thing the guard closed, and last pop-up it let through, to help track down problems
+        @Volatile var lastClosed = ""
+        @Volatile var lastIgnored = ""
 
         /** What the guard is doing right now, in plain words, to help when something isn't working. */
         fun status(ctx: Context): String {
@@ -359,7 +435,8 @@ class GuardService : AccessibilityService() {
                 s.isInstalling() -> "Standing aside: an update is installing (until " + hm(s.installingUntil) + ")"
                 now - lastTickWall > 60_000L -> "Not checking: last check ${(now - lastTickWall) / 1000} s ago (the phone may be freezing the app)"
                 else -> "Working: checked ${(now - lastTickWall) / 1000} s ago. On screen: " + (g.foreground ?: "unknown")
-            }
+            } + (if (lastClosed.isNotEmpty()) ". Last closed: $lastClosed" else "") +
+                (if (lastIgnored.isNotEmpty()) ". Last pop-up let through: $lastIgnored" else "")
         }
 
         private fun hm(t: Long) = java.text.SimpleDateFormat("HH:mm", java.util.Locale.UK).format(java.util.Date(t))
