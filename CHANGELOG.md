@@ -5,6 +5,10 @@ Each build uses the "Next" section as its release notes on GitHub, then renames 
 
 ## Next
 
+- (nothing yet)
+
+## v0.1.38
+
 - Fix: YouTube Kids (and other allowed apps) were closed when a video started playing. Pop-ups and floating windows that the phone or Google put over an allowed app (such as the video toolbox) no longer count as opening another app. Other apps are still blocked as before
 - Protection status now shows the last thing the guard closed, to help track down problems
 
