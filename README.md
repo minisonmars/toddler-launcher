@@ -111,6 +111,11 @@ by itself. On those phones, in Settings > Apps > Manage apps > Toddler Launcher:
 4. Then switch Toddler Guard back on in Settings > Accessibility > Downloaded
    apps (or Installed services) > Toddler Guard.
 
+On a Xiaomi tablet with a separate Android user for the child, the Toddler
+Guard switch in the child's user may refuse to stay on (no message). Switch
+Toddler Guard on once in the tablet's main user first (install the app there
+too if needed); after that it can be switched on in the child's user.
+
 The menu names differ between MIUI and HyperOS versions. The toddler screen
 shows an orange note when the guard has been switched off, and the parent area's
 Protection section has a "Problem log" with the reasons Android gave for the
