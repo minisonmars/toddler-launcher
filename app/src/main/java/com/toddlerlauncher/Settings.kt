@@ -196,6 +196,10 @@ class Settings(ctx: Context) {
     var wallpaper: String // a colour name from WALLPAPERS, or "photo"
         get() = getS("wallpaper", "sky")
         set(v) = putS("wallpaper", v)
+    /** Changes whenever a new wallpaper photo is chosen, so backups and the toddler screen notice. */
+    var wallpaperAt: Long
+        get() = getL("wallpaperAt", 0L)
+        set(v) = putL("wallpaperAt", v)
     var dimPhoto: Boolean
         get() = getB("dimPhoto", true)
         set(v) = putB("dimPhoto", v)
@@ -370,45 +374,68 @@ class Settings(ctx: Context) {
 
     // ---------- Backup and restore ----------
 
-    /** Every saved setting as JSON (the PIN and pattern stay as hashes). */
-    fun exportJson(): String {
+    /** Every saved setting as JSON (the PIN and pattern stay as hashes, never the codes). */
+    fun settingsJson(): JSONObject {
         val o = JSONObject()
         for ((k, v) in p.all) {
-            if (k == "parentUntil" || k == "pausedUntil" || k.startsWith("return") || k == "remoteSeenAt" || k == "lockedNow" || k == "installingUntil" || k.startsWith("otherHome") || k == "deviceId" || k == "latestVersion" || k == "updateCheckedAt" || k == "installingFrom") continue
-            val item = JSONObject()
-            when (v) {
-                is Boolean -> item.put("t", "b").put("v", v)
-                is Int -> item.put("t", "i").put("v", v)
-                is Long -> item.put("t", "l").put("v", v)
-                is String -> item.put("t", "s").put("v", v)
-                else -> continue
-            }
-            o.put(k, item)
+            if (isTransient(k)) continue
+            o.put(k, typed(v) ?: continue)
         }
-        return JSONObject().put("app", "toddler-launcher").put("settings", o).toString(2)
+        return o
     }
 
-    /** Returns false if the file isn't a Toddler Launcher backup. */
-    fun importJson(text: String): Boolean {
-        val root = JSONObject(text)
-        if (root.optString("app") != "toddler-launcher") return false
-        val o = root.getJSONObject("settings")
+    /**
+     * Puts saved settings back. The PIN, pattern and recovery word are taken from the backup as
+     * they are (a backup without a pattern removes this device's pattern, and so on).
+     */
+    fun importSettings(o: JSONObject) {
         val e = p.edit()
+        for (k in LOCK_KEYS) if (!o.has(k)) e.remove(k)
         for (k in o.keys()) {
-            val item = o.getJSONObject(k)
-            when (item.getString("t")) {
-                "b" -> e.putBoolean(k, item.getBoolean("v"))
-                "i" -> e.putInt(k, item.getInt("v"))
-                "l" -> e.putLong(k, item.getLong("v"))
-                "s" -> e.putString(k, item.getString("v"))
-            }
+            if (isTransient(k)) continue
+            putTyped(e, k, o.optJSONObject(k) ?: continue)
         }
         e.apply()
-        return true
+    }
+
+    /** A setting's value with its type, as backups and syncing store it. */
+    fun typedValue(key: String): JSONObject? = p.all[key]?.let { typed(it) }
+
+    /** Writes several settings at once; a null value removes that setting (back to its default). */
+    fun putTypedValues(values: Map<String, JSONObject?>) {
+        val e = p.edit()
+        for ((k, item) in values) if (item == null) e.remove(k) else putTyped(e, k, item)
+        e.commit()
+    }
+
+    private fun typed(v: Any?): JSONObject? = when (v) {
+        is Boolean -> JSONObject().put("t", "b").put("v", v)
+        is Int -> JSONObject().put("t", "i").put("v", v)
+        is Long -> JSONObject().put("t", "l").put("v", v)
+        is String -> JSONObject().put("t", "s").put("v", v)
+        else -> null
+    }
+
+    private fun putTyped(e: android.content.SharedPreferences.Editor, k: String, item: JSONObject) {
+        when (item.optString("t")) {
+            "b" -> e.putBoolean(k, item.optBoolean("v"))
+            "i" -> e.putInt(k, item.optInt("v"))
+            "l" -> e.putLong(k, item.optLong("v"))
+            "s" -> e.putString(k, item.optString("v"))
+        }
     }
 
     companion object {
         const val DEFAULT_PIN = "0000"
+
+        /** The unlock codes (as salted hashes), restored together. */
+        val LOCK_KEYS = listOf("pinSalt", "pinHash", "patSalt", "patHash", "recSalt", "recHash", "lockType")
+
+        /** Things that only matter on this device right now, so they aren't backed up, synced or restored. */
+        fun isTransient(k: String) =
+            k == "parentUntil" || k == "pausedUntil" || k.startsWith("return") || k == "remoteSeenAt" || k == "lockedNow" ||
+                k == "installingUntil" || k.startsWith("otherHome") || k == "deviceId" || k == "latestVersion" ||
+                k == "updateCheckedAt" || k == "installingFrom" || k == "bonusDate" || k == "bonusMin"
         const val DEFAULT_EXEMPT = "com.toddlercamera"
         const val PARENT_MINUTES = 15
 

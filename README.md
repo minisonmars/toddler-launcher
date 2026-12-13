@@ -34,8 +34,13 @@ pattern-protected parent area.
     Android's own switches (apps can't switch them directly since Android 10).
   - **Updates and backup**: shows the installed version, each newer version with
     its changelog and its own Install button, and older versions (behind a "Show older versions" button),
-    each with its notes and a "Go back to version X" button; save or
-    restore settings to a file.
+    each with its notes and a "Go back to version X" button. **Automatic backup**:
+    choose a file once with Android's file picker (for example in Google Drive) and the
+    settings are written to it a few seconds after every change (no sign-in inside the app;
+    the file picker's permission is kept). Also save or restore settings to a file by hand.
+    Backups include allowed apps, limits, look and layout, the wallpaper photo and the PIN or
+    pattern (as salted hashes), not the usage history or paired phones. The setup screen
+    shown after a reset offers "Restore settings from a backup file".
   - **Parent code and button**: PIN or pattern, recovery word, gear corner and
     hold time, the temporary update button on the toddler screen.
   - **Remote access** (off by default): a small web page on the local network.
@@ -66,6 +71,15 @@ pattern-protected parent area.
   the saved device with no PIN. Each can be renamed (Home, Grandma's) or removed under Remote access >
   Ways to connect. Pairing the same phone again replaces its old pairing on the toddler device instead
   of adding a copy. Paired phones are listed, and can be removed, in Parent area > Remote access.
+  **Backups**: each time it connects, the parent app keeps a copy of the device's settings
+  (only when something changed, newest 10 per device) and can restore any copy, from that device
+  or another one, to a device (for example after a reset: pair again, then Updates and backup >
+  Restore a saved copy), save a copy to a file or restore from a file.
+  **Keep devices the same**: tick two or more devices and the groups of settings to sync
+  (apps and limits, screen time, volume cap, parent code, protection; look and layout is off
+  by default). Syncing goes through the parent phone when it opens a device, after a change
+  made in the app, or with Sync now; the most recent change of each group wins, and the phone
+  keeps the newest so a device that's away catches up later.
 - **Setup checklist** (shown on first start; the same checks are in Protection and lock-down checks): ticks
   each lock-down step as it's done.
 
@@ -139,7 +153,8 @@ version itself, updates go straight in without Android's confirm screen (the fir
 self-update still shows it once). The Toddler Parent app updates the same way.
 Android won't install an older version over a newer one,
 so going back means: back up settings, download the older APK, uninstall,
-install it, restore settings.
+install it, restore settings (older versions can't read the wallpaper photo in newer backups,
+but still restore the rest).
 
 ## Google Play version
 
@@ -201,7 +216,10 @@ app/src/main/java/com/toddlerlauncher/
   Gate.kt               PIN and pattern prompts, changing them
   PatternView.kt        3 by 3 pattern pad
   PinPad.kt             built-in number pad for the PIN
-  Settings.kt           saved options, PIN/pattern hashes, backup JSON
+  Settings.kt           saved options, PIN/pattern hashes
+  Backup.kt             the backup file (settings + wallpaper photo), restoring it
+  AutoBackup.kt         automatic backup to a file chosen once (e.g. Google Drive)
+  Sync.kt               when each setting last changed, and taking synced settings from the parent app
   Device.kt             checks and shortcuts to Android settings
   Apps.kt               app list, launching, app tiles
   Store.kt              which version this is (GitHub or Play) and its parent area sections
@@ -226,8 +244,10 @@ shared/java/.../RoundIcon.kt      icons drawn in code (both apps)
 shared/java/.../Sections.kt       the parent area sections, their order, icons and colours (both apps)
 shared/java/.../ReportTable.kt    the usage report table with grid lines (both apps)
 shared/java/.../Qr.kt             QR code pictures (both apps)
+shared/java/.../SyncParts.kt      the groups of settings that can be kept the same on several devices
 parent/                 the Toddler Parent app (HomeActivity, AddActivity, ChildActivity,
-                        ScanActivity, Finder (mDNS), Direct (joining the hotspot), Net, Store)
+                        ScanActivity, Finder (mDNS), Direct (joining the hotspot), Net, Store,
+                        Backups (copies of each device's settings), Sync + SyncActivity (keep devices the same))
   Icons.kt              hold-to-open button, page dots, child's name
   ParentMenu.kt         the line under each parent area section (also sent to the parent app and web page)
   Ui.kt                 colours and row builders for settings screens

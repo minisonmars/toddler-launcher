@@ -32,6 +32,22 @@ class SetupActivity : Activity() {
                 "the parent area, under Protection and lock-down checks. The parent code starts as ${Settings.DEFAULT_PIN}."
         )
 
+        rows.header("Setting up again after a reset?")
+        rows.note(
+            "If you saved a backup (for example automatic backup to Google Drive), restore it now to get your apps, " +
+                "limits, look and parent code back. Or open the Toddler Parent app on your phone, pair this device " +
+                "and use Restore in Updates and backup."
+        )
+        rows.button("Restore settings from a backup file") {
+            settings.startParentMode()
+            val i = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+            try {
+                startActivityForResult(i, REQ_RESTORE)
+            } catch (e: Exception) {
+                Ui.toast(this, "No app found to open files")
+            }
+        }
+
         refreshers += Checklist.addSteps(this, rows, settings) { refresh() }
 
         rows.header("Optional: screen pinning")
@@ -67,9 +83,22 @@ class SetupActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == 7 && !Device.isDefaultHome(this)) settings.returnTo = "" // home app not chosen
+        val uri = data?.data
+        if (requestCode == REQ_RESTORE && resultCode == RESULT_OK && uri != null) {
+            val msg = try {
+                val text = contentResolver.openInputStream(uri)!!.use { it.bufferedReader().readText() }
+                Backup.restore(this, text) ?: "Settings restored"
+            } catch (e: Exception) {
+                "Couldn't open that file: ${e.message}"
+            }
+            Ui.toast(this, msg)
+        }
         refresh()
     }
 
     private fun refresh() = refreshers.forEach { it() }
 
+    companion object {
+        private const val REQ_RESTORE = 41
+    }
 }

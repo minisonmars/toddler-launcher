@@ -3,6 +3,7 @@ package com.toddlerlauncher.parent
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.TimePickerDialog
+import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -59,6 +60,7 @@ class ChildActivity : Activity() {
         Thread {
             val msg = try {
                 val r = Net.call(this, child, path, body)
+                if (path in SYNC_PATHS && Sync.isSynced(this, child.id)) Sync.soon(applicationContext)
                 r.optString("message", done)
             } catch (e: LinkError) {
                 e.message ?: "Something went wrong"
@@ -93,6 +95,7 @@ class ChildActivity : Activity() {
                 if (isFinishing) return@runOnUiThread
                 problem = p
                 if (s != null) {
+                    if (st == null) afterConnect()
                     // Only redraw when something changed, so the screen doesn't jump while you use it
                     val changed = st?.toString() != s.toString()
                     st = s
@@ -514,8 +517,145 @@ class ChildActivity : Activity() {
         if (v.isNotEmpty()) rows.note("Version $v is ready. Install it from Updates and backup on the device (Android asks someone there to confirm).", Ui.RED)
         else rows.note("It's up to date (as of its last check).")
         rows.button("Updates for this app (Toddler Parent)") { Updater.showDialog(this) }
-        rows.header("Backup")
-        rows.note("Save and restore settings files on the device itself.")
+        rows.header("Automatic backup on the device")
+        rows.note(s.optString("autoBackup", "Update Toddler Launcher on the device to see this."))
+        rows.note("Choosing where it backs up (for example Google Drive) is done on the device itself.")
+
+        rows.header("Copies on this phone")
+        val mine = Backups.forDevice(this, child.id)
+        rows.note(
+            "This phone keeps a copy of ${child.name}'s settings each time it connects (when something changed), " +
+                "including the wallpaper photo. " +
+                (if (mine.isEmpty()) "No copies yet." else "Newest copy: ${Backups.stamp(mine.first().savedAt)} (${mine.size} kept).")
+        )
+        rows.button(if (backingUp) "Backing up..." else "Back up now") { if (!backingUp) backUp(quiet = false) }
+        rows.button("Restore a saved copy to ${child.name}") { pickCopy() }
+        rows.button("Save a copy to a file (for example Google Drive)") { saveToFile() }
+        rows.button("Restore from a file") { openFile() }
+        rows.note("After a reset: set up Toddler Launcher, turn on remote access, pair this phone again, then use \"Restore a saved copy\". Copies from your other devices are listed too, so you can copy one device's settings to another.")
+
+        rows.header("Keep devices the same")
+        rows.note(
+            if (Sync.isSynced(this, child.id)) "On for ${child.name}. ${Sync.lastResult(this)}"
+            else "Keep chosen settings (apps, limits, screen time, parent code...) the same on several devices."
+        )
+        rows.button("Sync settings with other devices") { startActivity(Intent(this, SyncActivity::class.java)) }
+    }
+
+    // ---------- Backups ----------
+
+    private var backingUp = false
+    private var backedUp = false
+
+    /** Just connected: keep a copy of the settings, and sync with the other devices. */
+    private fun afterConnect() {
+        if (!backedUp) {
+            backedUp = true
+            backUp(quiet = true)
+        }
+        if (Sync.isSynced(this, child.id)) Sync.soon(applicationContext, 500)
+    }
+
+    private fun backUp(quiet: Boolean) {
+        backingUp = true
+        if (!quiet) build()
+        Thread {
+            val msg = try {
+                if (Backups.fetch(this, child)) "Copy saved on this phone" else "Nothing changed since the last copy"
+            } catch (e: LinkError) {
+                e.message ?: "Something went wrong"
+            } catch (e: Exception) {
+                "Something went wrong: ${e.message}"
+            }
+            runOnUiThread {
+                backingUp = false
+                if (isFinishing) return@runOnUiThread
+                if (!quiet) Ui.toast(this, msg)
+                if (section == "updates") build()
+            }
+        }.start()
+    }
+
+    private fun pickCopy() {
+        val copies = Backups.list(this)
+        if (copies.isEmpty()) {
+            Ui.toast(this, "No copies saved on this phone yet")
+            return
+        }
+        AlertDialog.Builder(this).setTitle("Restore which copy?")
+            .setItems(copies.map { it.label() }.toTypedArray()) { _, i ->
+                val c = copies[i]
+                try {
+                    confirmRestore(c.read(), c.label())
+                } catch (e: Exception) {
+                    Ui.toast(this, "That copy couldn't be read")
+                }
+            }
+            .setNegativeButton("Cancel", null).show()
+    }
+
+    private fun confirmRestore(backup: org.json.JSONObject, what: String) {
+        AlertDialog.Builder(this).setTitle("Restore to ${child.name}?")
+            .setMessage("${child.name}'s settings will be replaced with $what: allowed apps, limits, look, wallpaper and parent code. Usage history and paired phones stay as they are.")
+            .setPositiveButton("Restore") { _, _ -> act("/api/restore", JSONObject().put("backup", backup), "Settings restored") }
+            .setNegativeButton("Cancel", null).show()
+    }
+
+    private fun saveToFile() {
+        val name = "toddler-launcher-" + child.name.replace(Regex("[^A-Za-z0-9]+"), "-").trim('-').lowercase() + ".json"
+        val i = Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("application/json").putExtra(Intent.EXTRA_TITLE, name)
+        try {
+            startActivityForResult(i, REQ_SAVE)
+        } catch (e: Exception) {
+            Ui.toast(this, "No app found to save files")
+        }
+    }
+
+    private fun openFile() {
+        val i = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+        try {
+            startActivityForResult(i, REQ_OPEN)
+        } catch (e: Exception) {
+            Ui.toast(this, "No app found to open files")
+        }
+    }
+
+    @Deprecated("Framework callback")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        val uri = data?.data
+        if (resultCode != RESULT_OK || uri == null) return
+        when (requestCode) {
+            REQ_SAVE -> Thread {
+                // A fresh copy if the device can be reached, otherwise the newest one kept here
+                val msg = try {
+                    try {
+                        Backups.fetch(this, child)
+                    } catch (e: Exception) {
+                    }
+                    val copy = Backups.forDevice(this, child.id).firstOrNull()
+                    if (copy == null) "No copy of ${child.name}'s settings yet" else {
+                        contentResolver.openOutputStream(uri, "wt")!!.use { it.write(copy.file.readBytes()) }
+                        "Saved"
+                    }
+                } catch (e: Exception) {
+                    "Couldn't save: ${e.message}"
+                }
+                runOnUiThread { Ui.toast(this, msg) }
+            }.start()
+            REQ_OPEN -> {
+                try {
+                    val o = JSONObject(contentResolver.openInputStream(uri)!!.use { it.bufferedReader().readText() })
+                    if (!Backups.isBackup(o)) Ui.toast(this, "That isn't a Toddler Launcher backup")
+                    else confirmRestore(o, "the backup from ${o.optString("device", "the file")}" +
+                        (if (o.has("savedAt")) " (${Backups.stamp(o.optLong("savedAt"))})" else ""))
+                } catch (e: Exception) {
+                    Ui.toast(this, "That isn't a Toddler Launcher backup")
+                }
+            }
+        }
     }
 
     private fun buildDevice(s: JSONObject) {
@@ -660,5 +800,13 @@ class ChildActivity : Activity() {
     private fun padded(v: android.view.View) = android.widget.FrameLayout(this).apply {
         setPadding(Ui.dp(this@ChildActivity, 24), 0, Ui.dp(this@ChildActivity, 24), 0)
         addView(v)
+    }
+
+    companion object {
+        private const val REQ_SAVE = 51
+        private const val REQ_OPEN = 52
+
+        /** Requests that change settings, after which synced devices are brought into line. */
+        private val SYNC_PATHS = setOf("/api/set", "/api/app", "/api/pin", "/api/name", "/api/restore")
     }
 }

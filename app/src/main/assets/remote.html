@@ -157,6 +157,33 @@ function act(path, body, msg) {
     .catch(function (e) { toast(e.message); });
 }
 
+function downloadBackup() {
+  api('backup').then(function (j) {
+    var blob = new Blob([JSON.stringify(j, null, 1)], { type: 'application/json' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'toddler-launcher-' + (st.name || 'backup').replace(/[^A-Za-z0-9]+/g, '-').toLowerCase() + '.json';
+    document.body.appendChild(a); a.click(); a.remove();
+    toast('Backup saved');
+  }).catch(function (e) { toast(e.message); });
+}
+
+function restoreBackup() {
+  var input = document.createElement('input');
+  input.type = 'file';
+  input.onchange = function () {
+    var f = input.files[0];
+    if (!f) return;
+    f.text().then(function (text) {
+      var b;
+      try { b = JSON.parse(text); } catch (e) { toast('That isn\'t a Toddler Launcher backup'); return; }
+      if (!confirm('Replace the settings on ' + st.name + ' with this backup?')) return;
+      act('restore', { backup: b }, 'Settings restored');
+    });
+  };
+  input.click();
+}
+
 // The same menu and sections as the parent area on the toddler device
 function section() { return (location.hash || '').replace('#', ''); }
 window.addEventListener('hashchange', function () { if (st) { render(); window.scrollTo(0, 0); } });
@@ -365,7 +392,12 @@ function render() {
     updates: function () {
       add(el('div', { 'class': 'card' }, [h2('App updates'), note('The toddler device has version ' + st.version + '.'),
         st.latestVersion ? note('Version ' + st.latestVersion + ' is ready. Install it from Updates and backup on the device.', 'warn') : note('It is up to date (as of its last check).'),
-        h2('Backup'), note('Save and restore settings files on the device itself.')]));
+        h2('Automatic backup'), note(st.autoBackup || 'Update Toddler Launcher to see this.'),
+        note('Choosing where to back up (for example Google Drive) is done on the device itself.'),
+        h2('Backup to a file'),
+        el('button', { text: 'Download a backup', onclick: downloadBackup }),
+        el('button', { 'class': 'secondary', text: 'Restore from a backup file', onclick: restoreBackup }),
+        note('Includes allowed apps, limits, look, the wallpaper photo and the parent code (stored scrambled), not the usage history.')]));
     },
     device: function () {
       add(el('div', { 'class': 'card' }, [h2('About'), note(st.device + ', Android ' + st.android),

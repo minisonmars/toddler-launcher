@@ -37,6 +37,7 @@
         <activity android:name=".AddActivity" />
         <activity android:name=".ChildActivity" />
         <activity android:name=".ScanActivity" />
+        <activity android:name=".SyncActivity" />
         <receiver
             android:name=".InstallReceiver"
             android:exported="false" />

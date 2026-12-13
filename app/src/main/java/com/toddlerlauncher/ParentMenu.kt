@@ -35,8 +35,13 @@ object ParentMenu {
             "remote" -> Line(if (s.remoteOn) "On: Toddler Parent app or your phone's browser" else "Off")
             "updates" -> {
                 val v = Updater.available(ctx)
-                if (v != null) Line("Version $v is ready to install (you have ${Updater.installedVersion(ctx)})", true)
-                else Line("You have version ${Updater.installedVersion(ctx)}")
+                val backup = when {
+                    AutoBackup.hasError(ctx) -> " · Backup problem"
+                    AutoBackup.isOn(ctx) -> " · Automatic backup on"
+                    else -> ""
+                }
+                if (v != null) Line("Version $v is ready to install (you have ${Updater.installedVersion(ctx)})$backup", true)
+                else Line("You have version ${Updater.installedVersion(ctx)}$backup", AutoBackup.hasError(ctx))
             }
             "device" -> Line("Use your normal home screen, uninstall")
             else -> Line("")

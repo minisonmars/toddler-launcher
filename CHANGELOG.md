@@ -5,7 +5,12 @@ Each build uses the "Next" section as its release notes on GitHub, then renames 
 
 ## Next
 
-- (nothing yet)
+- Automatic backup: in Updates and backup, choose a file once (for example on Google Drive) and the settings are saved to it by themselves a few seconds after every change
+- Backups now include the wallpaper photo
+- After a reset, the setup screen has "Restore settings from a backup file"
+- Toddler Parent app: keeps a copy of each device's settings every time it connects, and can restore a copy to a device (after a reset, or to copy one device's settings to another), save it to a file or restore from a file
+- Toddler Parent app: new "Keep devices the same" to sync apps, limits, screen time, volume cap, parent code and protection options (and optionally look and layout) across several devices
+- Remote web page: download a backup and restore from a backup file
 
 ## v0.1.40
 

@@ -478,10 +478,31 @@ class ParentActivity : Activity() {
         } else {
             rows.button("Check for updates or choose a version") { Updater.showDialog(this, settings) }
         }
-        rows.header("Backup")
+        rows.header("Automatic backup")
+        rows.note(AutoBackup.status(this)).apply { if (AutoBackup.hasError(this@ParentActivity)) setTextColor(Ui.RED) }
+        if (AutoBackup.isOn(this)) {
+            rows.button("Back up now") { backUpNow() }
+            rows.button("Choose a different backup file") { chooseAutoFile() }
+            rows.button("Turn off automatic backup") {
+                AutoBackup.turnOff(this)
+                build()
+            }
+        } else {
+            rows.button("Choose where to back up") { chooseAutoFile() }
+            rows.note(
+                "Pick a place once, for example Google Drive (tap the menu in the file picker and choose Drive), " +
+                    "and this device keeps that one file up to date by itself a few seconds after each change. " +
+                    "After a reset, use \"Restore settings from a file\" below and pick the same file."
+            )
+        }
+        rows.header("Backup to a file")
         rows.button("Save settings to a file") { saveBackup() }
         rows.button("Restore settings from a file") { openBackup() }
-        rows.note("Includes allowed apps, limits, layout and your PIN or pattern. A wallpaper photo and the usage history aren't included.")
+        rows.note(
+            "Includes allowed apps, limits, look and layout, the wallpaper photo and your PIN or pattern (stored scrambled). " +
+                "The usage history and paired parent phones aren't included. The Toddler Parent app also keeps " +
+                "copies of these settings each time it connects, and can restore them here or copy them to another device."
+        )
     }
 
     // ---------- Remote access ----------
@@ -700,6 +721,30 @@ class ParentActivity : Activity() {
         }
     }
 
+    private fun chooseAutoFile() {
+        settings.startParentMode()
+        val name = "toddler-launcher-" + settings.childName.ifBlank { android.os.Build.MODEL }
+            .replace(Regex("[^A-Za-z0-9]+"), "-").trim('-').lowercase() + ".json"
+        val i = Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("application/json")
+            .putExtra(Intent.EXTRA_TITLE, name)
+        try {
+            startActivityForResult(i, REQ_AUTO)
+        } catch (e: Exception) {
+            Ui.toast(this, "No app found to save files")
+        }
+    }
+
+    private fun backUpNow() {
+        Thread {
+            val problem = AutoBackup.write(this)
+            runOnUiThread {
+                Ui.toast(this, problem ?: "Backed up")
+                if (!isFinishing) build()
+            }
+        }.start()
+    }
+
     private fun openBackup() {
         settings.startParentMode()
         val i = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
@@ -727,17 +772,22 @@ class ParentActivity : Activity() {
                     contentResolver.openInputStream(uri)!!.use { input ->
                         File(filesDir, MainActivity.WALLPAPER_FILE).outputStream().use { input.copyTo(it) }
                     }
+                    settings.wallpaperAt = System.currentTimeMillis()
                     settings.wallpaper = "photo"
                     Ui.toast(this, "Wallpaper set")
                 }
                 REQ_SAVE -> {
-                    contentResolver.openOutputStream(uri, "wt")!!.use { it.write(settings.exportJson().toByteArray()) }
+                    val bytes = Backup.text(this).toByteArray()
+                    contentResolver.openOutputStream(uri, "wt")!!.use { it.write(bytes) }
                     Ui.toast(this, "Settings saved")
+                }
+                REQ_AUTO -> {
+                    AutoBackup.chosen(this, uri)
+                    backUpNow()
                 }
                 REQ_OPEN -> {
                     val text = contentResolver.openInputStream(uri)!!.use { it.bufferedReader().readText() }
-                    if (settings.importJson(text)) Ui.toast(this, "Settings restored")
-                    else Ui.toast(this, "That isn't a Toddler Launcher settings file")
+                    Ui.toast(this, Backup.restore(this, text) ?: "Settings restored")
                 }
             }
         } catch (e: Exception) {
@@ -750,6 +800,7 @@ class ParentActivity : Activity() {
         private const val REQ_PHOTO = 31
         private const val REQ_SAVE = 32
         private const val REQ_OPEN = 33
+        private const val REQ_AUTO = 34
         const val SECTION = "section"
     }
 }

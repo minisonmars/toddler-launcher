@@ -68,6 +68,9 @@ class HomeActivity : Activity() {
             "On the toddler device, remote access needs to be on (Parent area > Remote access, or the connect " +
                 "button on the toddler screen). On the same Wi-Fi this app finds it by itself."
         )
+        if (children.size >= 2) {
+            rows.button("Keep devices the same") { startActivity(Intent(this, SyncActivity::class.java)) }
+        }
         rows.header("This app")
         rows.button("App updates") { Updater.showDialog(this) }
         if (Direct.network != null) {

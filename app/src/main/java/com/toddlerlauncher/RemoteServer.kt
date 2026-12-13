@@ -99,7 +99,8 @@ class RemoteServer(private val ctx: Context) {
                     if (i > 0) headers[line.substring(0, i).trim().lowercase()] = line.substring(i + 1).trim()
                 }
                 val length = headers["content-length"]?.toIntOrNull() ?: 0
-                val body = if (length in 1..100_000) {
+                // Big enough for a backup with a wallpaper photo
+                val body = if (length in 1..MAX_BODY) {
                     val buf = ByteArray(length)
                     var read = 0
                     while (read < length) {
@@ -434,10 +435,37 @@ class RemoteServer(private val ctx: Context) {
                     }
                 }
             }
+            "/api/backup" -> 200 to Backup.build(ctx)
+            "/api/restore" -> {
+                val backup = req.optJSONObject("backup") ?: return err(400, "That isn't a Toddler Launcher backup")
+                val problem = onMain { Backup.restore(ctx, backup) }
+                if (problem != null) err(400, problem) else {
+                    toast("Settings restored from a backup")
+                    200 to JSONObject().put("ok", true).put("message", "Settings restored")
+                }
+            }
+            "/api/sync/get" -> 200 to Sync.state(ctx)
+            "/api/sync/photo" -> 200 to Sync.photo(ctx)
+            "/api/sync/put" -> {
+                val n = onMain { Sync.apply(ctx, req) }
+                200 to JSONObject().put("ok", true).put("changed", n)
+            }
             "/api/wifi/add" -> 200 to JSONObject().put("message", WifiNetworks.add(ctx, req.optString("ssid"), req.optString("password")))
             "/api/wifi/remove" -> 200 to JSONObject().put("message", WifiNetworks.remove(ctx, req.optString("ssid")))
             else -> err(404, "Unknown request")
         }
+    }
+
+    /** Runs something on the main thread and waits for its answer (settings are changed there). */
+    private fun <T> onMain(block: () -> T): T {
+        val latch = java.util.concurrent.CountDownLatch(1)
+        var result: Result<T>? = null
+        main.post {
+            result = runCatching(block)
+            latch.countDown()
+        }
+        latch.await(20, java.util.concurrent.TimeUnit.SECONDS)
+        return (result ?: throw IllegalStateException("Timed out")).getOrThrow()
     }
 
     private fun toast(msg: String) {
@@ -481,6 +509,8 @@ class RemoteServer(private val ctx: Context) {
         o.put("airplaneOn", Device.isAirplaneOn(ctx) ?: false)
         o.put("latestVersion", Updater.available(ctx) ?: "")
         o.put("remoteOn", settings.remoteOn)
+        o.put("autoBackupOn", AutoBackup.isOn(ctx))
+        o.put("autoBackup", AutoBackup.status(ctx))
         o.put("lockType", settings.lockType)
         o.put("pairedNames", JSONArray(Pairs.list(ctx).map { it.name }))
         o.put("defaultPin", settings.isDefaultPin())
@@ -590,6 +620,7 @@ class RemoteServer(private val ctx: Context) {
 
     companion object {
         const val PORT = 8080
+        private const val MAX_BODY = 12_000_000
         private const val SESSION_MS = 30 * 60_000L
 
         private val YES_NO = emptyList<Pair<String, String>>()

@@ -19,6 +19,7 @@ class LauncherApp : Application() {
     override fun onCreate() {
         super.onCreate()
         Problems.install(this)
+        AutoBackup.start(this)
     }
 }
 
