@@ -5,6 +5,10 @@ Each build uses the "Next" section as its release notes on GitHub, then renames 
 
 ## Next
 
+- (nothing yet)
+
+## v0.1.41
+
 - Automatic backup: in Updates and backup, choose a file once (for example on Google Drive) and the settings are saved to it by themselves a few seconds after every change
 - Backups now include the wallpaper photo
 - After a reset, the setup screen has "Restore settings from a backup file"
