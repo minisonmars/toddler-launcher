@@ -5,6 +5,10 @@ Each build uses the "Next" section as its release notes on GitHub, then renames 
 
 ## Next
 
+- (nothing yet)
+
+## v0.1.40
+
 - Fix: after "Use another home screen for a while", restarting the device (seen on a Xiaomi tablet) could make the screen flicker between the toddler screen and the other home screen non-stop. A restart now ends the other home screen and brings protection back, as the parent area says, and if the other home screen keeps closing straight away the toddler screen takes over after a few seconds
 
 ## v0.1.39
