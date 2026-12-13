@@ -97,6 +97,25 @@ a browser. Fix: Settings > Apps > Toddler Launcher > three dots > Allow restrict
 settings, then switch Toddler Guard on. Xiaomi, Redmi and POCO phones also need
 Autostart switched on for the app (the setup screen has a button).
 
+### If Toddler Guard keeps switching itself off
+
+Android switches an accessibility service off (and shows it as "not working" or
+"malfunctioning") when its app crashes or is closed by the phone, and Xiaomi,
+Redmi and POCO phones (MIUI and HyperOS) then often won't let it start again
+by itself. On those phones, in Settings > Apps > Manage apps > Toddler Launcher:
+
+1. **Autostart**: on.
+2. **Battery saver** (or Battery): **No restrictions**.
+3. **Other permissions**: allow "Display pop-up windows while running in the
+   background" and "Start in background" (where shown).
+4. Then switch Toddler Guard back on in Settings > Accessibility > Downloaded
+   apps (or Installed services) > Toddler Guard.
+
+The menu names differ between MIUI and HyperOS versions. The toddler screen
+shows an orange note when the guard has been switched off, and the parent area's
+Protection section has a "Problem log" with the reasons Android gave for the
+last few times the app was stopped (Android 11 and newer).
+
 Forgot the code with no recovery word? Restart the device in safe mode (this
 switches the guard and launcher off), then Settings > Apps > Toddler Launcher >
 Storage > Clear data.
@@ -182,6 +201,7 @@ app/src/main/java/com/toddlerlauncher/
   Apps.kt               app list, launching, app tiles
   Store.kt              which version this is (GitHub or Play) and its parent area sections
   Disclosure.kt         "Toddler Guard uses accessibility" explanation with Agree
+  Problems.kt           app start-up class, crash log and Android's reasons for stopping the app
 app/src/github/java/...   GitHub version only:
   Updater.kt            GitHub releases list, download and install
   Catalog.kt            recommended apps list (catalog.json)

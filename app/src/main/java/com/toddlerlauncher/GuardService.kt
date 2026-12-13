@@ -43,6 +43,20 @@ class GuardService : AccessibilityService() {
         settings.guardOn && !settings.inParentMode() && !settings.isPaused() && !settings.isInstalling()
 
     override fun onServiceConnected() {
+        // Anything that goes wrong here must not crash the app: Android then marks the guard as
+        // "not working" and, on Xiaomi/POCO phones especially, may not start it again by itself
+        try {
+            connect()
+        } catch (e: Exception) {
+            lastError = "Starting: " + e.javaClass.simpleName
+            if (!::settings.isInitialized) settings = Settings(this)
+            if (!::usage.isInitialized) usage = Usage(this)
+            handler.removeCallbacks(tick)
+            handler.postDelayed(tick, TICK_MS)
+        }
+    }
+
+    private fun connect() {
         current = this
         settings = Settings(this)
         usage = Usage(this)
@@ -74,6 +88,7 @@ class GuardService : AccessibilityService() {
             try {
                 tickOnce()
             } catch (e: Exception) {
+                lastError = "Check: " + e.javaClass.simpleName
             }
             handler.postDelayed(this, TICK_MS)
         }
@@ -193,6 +208,14 @@ class GuardService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
+        try {
+            handleEvent(event)
+        } catch (e: Exception) {
+            lastError = "Event: " + e.javaClass.simpleName
+        }
+    }
+
+    private fun handleEvent(event: AccessibilityEvent) {
         if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         if (!::settings.isInitialized) settings = Settings(this)
         if (!::usage.isInitialized) usage = Usage(this)
@@ -420,14 +443,18 @@ class GuardService : AccessibilityService() {
         // Last thing the guard closed, and last pop-up it let through, to help track down problems
         @Volatile var lastClosed = ""
         @Volatile var lastIgnored = ""
+        // Last error the guard caught (and survived)
+        @Volatile var lastError = ""
 
         /** What the guard is doing right now, in plain words, to help when something isn't working. */
         fun status(ctx: Context): String {
             val s = Settings(ctx)
             val g = current
             val now = System.currentTimeMillis()
+            val problem = Problems.latest(ctx)
             return when {
-                !Device.isGuardEnabled(ctx) -> "Off in Android's accessibility settings"
+                !Device.isGuardEnabled(ctx) -> "Off in Android's accessibility settings" +
+                    (if (problem.isNotEmpty()) ". Last app stop: $problem" else "")
                 g == null || lastTickWall == 0L -> "Switched on, but not running yet (open the toddler screen once)"
                 !s.guardOn -> "Switched off in the parent area"
                 s.inParentMode() -> "Standing aside: parent area open (until " + hm(s.parentUntil) + ")"
@@ -436,7 +463,8 @@ class GuardService : AccessibilityService() {
                 now - lastTickWall > 60_000L -> "Not checking: last check ${(now - lastTickWall) / 1000} s ago (the phone may be freezing the app)"
                 else -> "Working: checked ${(now - lastTickWall) / 1000} s ago. On screen: " + (g.foreground ?: "unknown")
             } + (if (lastClosed.isNotEmpty()) ". Last closed: $lastClosed" else "") +
-                (if (lastIgnored.isNotEmpty()) ". Last pop-up let through: $lastIgnored" else "")
+                (if (lastIgnored.isNotEmpty()) ". Last pop-up let through: $lastIgnored" else "") +
+                (if (lastError.isNotEmpty()) ". Last error caught: $lastError" else "")
         }
 
         private fun hm(t: Long) = java.text.SimpleDateFormat("HH:mm", java.util.Locale.UK).format(java.util.Date(t))

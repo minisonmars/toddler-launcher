@@ -62,7 +62,15 @@ class MainActivity : Activity() {
             applyWindowOptions()
             applyWallpaper()
             placeCornerButtons()
-            banner.visibility = if (settings.isPaused()) View.VISIBLE else View.GONE
+            // Android (or the phone's battery saver) can switch Toddler Guard off by itself, so say so
+        // here where a parent will notice it, rather than only in the parent area
+        val guardLost = settings.guardOn && !Device.isGuardEnabled(this)
+        banner.text = when {
+            settings.isPaused() -> "Protection paused. Hold the gear to switch it back on."
+            guardLost -> "Toddler Guard has been switched off by the phone. Hold the gear, then Protection, to switch it back on."
+            else -> ""
+        }
+        banner.visibility = if (settings.isPaused() || guardLost) View.VISIBLE else View.GONE
             apps = Apps.allowed(this, settings)
             showPage(page)
         }

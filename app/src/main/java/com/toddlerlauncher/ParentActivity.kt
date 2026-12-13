@@ -356,6 +356,15 @@ class ParentActivity : Activity() {
         rows.switchRow("Use Toddler Guard", settings.guardOn) { on -> settings.guardOn = on; on }
         rows.note("Status: " + GuardService.status(this))
         rows.note("Off = the guard stays installed but lets everything through, and screen-time limits stop.")
+        val stops = Problems.stops(this)
+        val crashes = Problems.crashes(this)
+        if (stops.isNotEmpty() || crashes.isNotEmpty()) {
+            rows.header("Problem log")
+            rows.note("If Toddler Guard keeps getting switched off, this shows why the app was last stopped. " +
+                "\"Closed by the phone\" usually means the phone's battery saver or memory cleaner: see the steps for Xiaomi, Redmi and POCO phones in the README.")
+            if (stops.isNotEmpty()) rows.note("Why Android last stopped the app:\n" + stops.joinToString("\n"))
+            if (crashes.isNotEmpty()) rows.note("App crashes:\n" + crashes.joinToString("\n"))
+        }
         if (settings.isPaused()) {
             val until = if (settings.pausedUntil == Long.MAX_VALUE) "until you switch it back on"
             else "until " + SimpleDateFormat("HH:mm", Locale.UK).format(Date(settings.pausedUntil))

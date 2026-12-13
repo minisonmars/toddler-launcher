@@ -37,18 +37,31 @@ class RemoteService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val settings = Settings(this)
-        if (!wanted(this)) {
+        // Android closes the whole app (Toddler Guard too, which it then marks as "not working")
+        // if a service started this way doesn't go into the foreground, so always do that first,
+        // even when it's about to stop again, and never let it crash
+        val foreground = try {
+            goForeground(settings.remoteOn)
+            true
+        } catch (e: Exception) {
+            GuardService.lastError = "Keep-awake service: " + e.javaClass.simpleName
+            false
+        }
+        if (!foreground || !wanted(this)) {
             stopSelf()
             return START_NOT_STICKY
         }
-        goForeground(settings.remoteOn)
-        if (settings.remoteOn) {
-            if (server == null) server = RemoteServer(this)
-            server?.start()
-            holdLocks()
-            announce()
-        } else {
-            stopRemote()
+        try {
+            if (settings.remoteOn) {
+                if (server == null) server = RemoteServer(this)
+                server?.start()
+                holdLocks()
+                announce()
+            } else {
+                stopRemote()
+            }
+        } catch (e: Exception) {
+            GuardService.lastError = "Remote access: " + e.javaClass.simpleName
         }
         return START_STICKY
     }
