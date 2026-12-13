@@ -251,11 +251,28 @@ class Settings(ctx: Context) {
         get() = getL("otherHomeUntil", 0L)
         set(v) = putL("otherHomeUntil", v)
 
-    fun usingOtherHome() = otherHome.isNotEmpty() && System.currentTimeMillis() < otherHomeUntil
+    /** When the other home app was chosen, so a restart can end it. */
+    var otherHomeSince: Long
+        get() = getL("otherHomeSince", 0L)
+        set(v) = putL("otherHomeSince", v)
+
+    fun usingOtherHome(): Boolean {
+        if (otherHome.isEmpty()) return false
+        // Chosen before the device last restarted: a restart brings the toddler screen and
+        // protection back, as the parent area says (and stops any loop with a home app that
+        // won't open after a restart)
+        val bootedAt = System.currentTimeMillis() - android.os.SystemClock.elapsedRealtime()
+        if (otherHomeSince < bootedAt - 30_000L) {
+            stopOtherHome()
+            return false
+        }
+        return System.currentTimeMillis() < otherHomeUntil
+    }
 
     fun stopOtherHome() {
         otherHome = ""
         otherHomeUntil = 0L
+        otherHomeSince = 0L
         pausedUntil = 0L
     }
 

@@ -301,6 +301,17 @@ class MainActivity : Activity() {
 
     private fun openOtherHome(): Boolean {
         val cn = ComponentName.unflattenFromString(settings.otherHome) ?: return false
+        // Some home apps (Xiaomi's especially) close straight away when they aren't the phone's
+        // chosen home app, which sent Home back here, then back there, over and over: the screen
+        // flickered between the two. After a few quick bounces, give up and show the toddler screen.
+        val now = SystemClock.elapsedRealtime()
+        homeBounces = homeBounces.filter { now - it < 15_000L } + now
+        if (homeBounces.size > 3) {
+            homeBounces = emptyList()
+            settings.stopOtherHome()
+            Ui.toast(this, "That home screen wouldn't stay open, so the toddler screen is back and protection is on")
+            return false
+        }
         return try {
             startActivity(
                 Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).setComponent(cn)
@@ -656,5 +667,7 @@ class MainActivity : Activity() {
 
     companion object {
         const val WALLPAPER_FILE = "wallpaper.jpg"
+        // Times Home was passed on to the other home app, to spot a loop
+        private var homeBounces = listOf<Long>()
     }
 }

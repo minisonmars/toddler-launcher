@@ -639,6 +639,7 @@ class ParentActivity : Activity() {
                         }
                         settings.otherHome = cn.flattenToString()
                         settings.otherHomeUntil = until
+                        settings.otherHomeSince = now
                         settings.pausedUntil = until
                         Device.unpin(this)
                         try {
