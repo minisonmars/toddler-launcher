@@ -5,6 +5,10 @@ Each build uses the "Next" section as its release notes on GitHub, then renames 
 
 ## Next
 
+- (nothing yet)
+
+## v0.1.39
+
 - Toddler Guard should no longer be switched off by a crash: errors inside the guard and its keep-awake service are now caught instead of closing the app (Android marks the guard as "not working" when the app crashes)
 - The toddler screen shows an orange note if the phone has switched Toddler Guard off, so you notice straight away
 - Protection section: new "Problem log" showing why Android last stopped the app (crash, battery saver, memory cleaner...), and the guard status says why when it's off. The Toddler Parent app shows this too
